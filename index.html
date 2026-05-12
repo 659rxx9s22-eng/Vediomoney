@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لوحة المروج</title>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+
+    <style>
+        :root { --primary: #1e40af; --secondary: #10b981; --dark: #0f172a; --bg: #f1f5f9; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); margin: 0; display: flex; align-items: center; justify-content: center; min-height: 100vh; direction: rtl; }
+        .container { width: 90%; max-width: 400px; background: white; padding: 25px; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); text-align: center; }
+        .input-group { margin-bottom: 12px; text-align: right; }
+        input, select { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 10px; box-sizing: border-box; font-size: 14px; }
+        .btn { background: var(--primary); color: white; border: none; padding: 14px; width: 100%; border-radius: 10px; cursor: pointer; font-weight: bold; margin-top: 10px; transition: 0.3s; }
+        .btn-support { background: var(--secondary); margin-bottom: 15px; display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; color: white; font-size: 14px; border-radius: 10px; padding: 10px; font-weight: bold; }
+        #dashboard, #signupPage { display: none; }
+        .card { background: var(--dark); color: white; padding: 20px; border-radius: 15px; margin-bottom: 15px; }
+        .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px; }
+        .stat-box { background: #fff; border: 1px solid #eee; padding: 15px; border-radius: 15px; color: #333; }
+        .error { color: #ef4444; font-size: 12px; display: none; margin-top: 5px; }
+        .toggle-link { color: var(--primary); cursor: pointer; font-size: 13px; text-decoration: underline; display: block; margin-top: 15px; }
+        .link-display { background: #1e293b; padding: 10px; border-radius: 8px; font-size: 11px; word-break: break-all; color: #38bdf8; margin-top: 10px; display: block; }
+    </style>
+</head>
+<body>
+
+<!-- صفحة تسجيل الدخول -->
+<div id="loginPage" class="container">
+    <h2>تسجيل الدخول</h2>
+    <div class="input-group">
+        <input type="text" id="loginUser" placeholder="اسم المستخدم">
+    </div>
+    <div class="input-group">
+        <input type="password" id="loginPass" placeholder="كلمة السر">
+    </div>
+    <p id="loginError" class="error">خطأ في الاسم أو كلمة السر!</p>
+    <button class="btn" onclick="login()">دخول</button>
+    <span class="toggle-link" onclick="togglePages('signupPage')">إنشاء حساب جديد</span>
+</div>
+
+<!-- صفحة إنشاء حساب -->
+<div id="signupPage" class="container">
+    <h2>إنشاء حساب جديد</h2>
+    <div class="input-group">
+        <input type="text" id="regUser" placeholder="اختر اسم مستخدم">
+    </div>
+    <div class="input-group">
+        <input type="password" id="regPass" placeholder="اختر كلمة سر">
+    </div>
+    <p id="regError" class="error">اسم المستخدم مأخوذ بالفعل!</p>
+    <button class="btn" style="background: var(--secondary);" onclick="register()">تسجيل الحساب</button>
+    <span class="toggle-link" onclick="togglePages('loginPage')">لديك حساب؟ سجل دخول</span>
+</div>
+
+<!-- لوحة التحكم -->
+<div id="dashboard" class="container">
+    <div class="card">
+        <a href="https://t.me/zcmontavh" class="btn-support" target="_blank">
+            <span>💬 الدعم الفني (Telegram)</span>
+        </a>
+        <h3 id="welcomeMsg" style="margin:10px 0;">لوحة المروج</h3>
+        <small>رابطك الخاص:</small>
+        <code id="userLink" class="link-display"></code>
+    </div>
+
+    <div class="stats">
+        <div class="stat-box">
+            <small>أرباح اليوم</small>
+            <h3 id="earningsDisplay">$0</h3>
+        </div>
+        <div class="stat-box">
+            <small>النقرات</small>
+            <h3 id="clicksDisplay">0</h3>
+        </div>
+    </div>
+
+    <div style="border-top: 1px solid #eee; padding-top: 15px;">
+        <h4>طلب سحب</h4>
+        <select id="paymentMethod">
+            <option value="Zain Cash">زين كاش</option>
+            <option value="Asia Cell">آسيا حوالة</option>
+        </select>
+        <input type="text" id="walletNumber" placeholder="رقم المحفظة">
+        <p id="minLimitMsg" style="font-size: 12px; color: #64748b;">الحد الأدنى للسحب 20$</p>
+        <button id="withdrawBtn" class="btn" onclick="processWithdrawal()" disabled>سحب الأرباح</button>
+    </div>
+    <button onclick="location.reload()" style="background:none; border:none; color:#94a3b8; margin-top:20px; cursor:pointer; font-size:12px;">تسجيل خروج</button>
+</div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyBf5F5vhbpu8fjp4rS9M-Uj-gUPR88qbds",
+        authDomain: "my-site-6f7ff.firebaseapp.com",
+        databaseURL: "https://my-site-6f7ff-default-rtdb.firebaseio.com",
+        projectId: "my-site-6f7ff",
+        storageBucket: "my-site-6f7ff.firebasestorage.app",
+        messagingSenderId: "171038692625",
+        appId: "1:171038692625:web:4f5d02855d65aef7a768b0"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const database = firebase.database();
+
+    let currentUser = null;
+
+    function togglePages(pageId) {
+        document.getElementById('loginPage').style.display = 'none';
+        document.getElementById('signupPage').style.display = 'none';
+        document.getElementById(pageId).style.display = 'block';
+    }
+
+    function register() {
+        const user = document.getElementById('regUser').value.trim().toLowerCase();
+        const pass = document.getElementById('regPass').value;
+        if(!user || !pass) return alert("املأ الحقول أولاً");
+
+        database.ref('users/' + user).once('value', (snapshot) => {
+            if (snapshot.exists()) {
+                document.getElementById('regError').style.display = 'block';
+            } else {
+                database.ref('users/' + user).set({
+                    password: pass,
+                    earnings: 0,
+                    clicks: 0
+                }).then(() => {
+                    alert("تم التسجيل! يمكنك الدخول الآن.");
+                    togglePages('loginPage');
+                });
+            }
+        });
+    }
+
+    function login() {
+        const user = document.getElementById('loginUser').value.trim().toLowerCase();
+        const pass = document.getElementById('loginPass').value;
+
+        database.ref('users/' + user).once('value', (snapshot) => {
+            const data = snapshot.val();
+            if (data && data.password === pass) {
+                currentUser = user;
+                showDashboard();
+            } else {
+                document.getElementById('loginError').style.display = 'block';
+            }
+        });
+    }
+
+    function showDashboard() {
+        document.getElementById('loginPage').style.display = 'none';
+        document.getElementById('signupPage').style.display = 'none';
+        document.getElementById('dashboard').style.display = 'block';
+        document.getElementById('welcomeMsg').innerText = "أهلاً بك";
+        
+        document.getElementById('userLink').innerText = "https://cp.partyclub.site/a/uohgdadz?id=" + currentUser;
+        
+        database.ref('users/' + currentUser).on('value', (snapshot) => {
+            const val = snapshot.val();
+            if(val) {
+                const earn = val.earnings || 0;
+                document.getElementById('earningsDisplay').innerText = "$" + earn;
+                document.getElementById('clicksDisplay').innerText = val.clicks || 0;
+                document.getElementById('withdrawBtn').disabled = (earn < 20);
+            }
+        });
+    }
+
+    function processWithdrawal() {
+        const wallet = document.getElementById('walletNumber').value;
+        const method = document.getElementById('paymentMethod').value;
+        const amount = document.getElementById('earningsDisplay').innerText.replace('$', '');
+        if (!wallet) return alert("أدخل رقم المحفظة");
+
+        const request = { user: currentUser, amount, method, wallet, time: new Date().toLocaleString() };
+        database.ref('withdrawal_requests').push(request).then(() => {
+            alert("تم إرسال الطلب!");
+            sendTelegram(request);
+        });
+    }
+
+    function sendTelegram(data) {
+        const token = "7759868735:AAH6K8vT2j7y_L_0Y7qR6Z-3Xm9p4nL2w"; 
+        const chat = "7449982310";
+        const msg = `💰 طلب سحب!\n👤 المستخدم: ${data.user}\n💵 المبلغ: ${data.amount}$\n💳 الطريقة: ${data.method}\n📱 الرقم: ${data.wallet}`;
+        fetch(`https://api.telegram.org/bot${token}/sendMessage?chat_id=${chat}&text=${encodeURIComponent(msg)}`);
+    }
+</script>
+</body>
+</html>
